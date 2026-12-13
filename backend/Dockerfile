@@ -12,7 +12,9 @@ WORKDIR /app
 # System libraries required by opencv-python and mediapipe
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
+    libegl1 \
     libgl1 \
+    libgles2 \
     libglib2.0-0 \
     libsm6 \
     libxext6 \
