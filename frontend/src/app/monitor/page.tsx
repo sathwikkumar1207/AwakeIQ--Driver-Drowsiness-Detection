@@ -236,7 +236,12 @@ export default function MonitorPage() {
 
     const connect = () => {
       if (disposed) return;
-      ws = new WebSocket(WS_URL);
+      try {
+        ws = new WebSocket(WS_URL);
+      } catch {
+        setWsConnected(false);
+        return;
+      }
 
       ws.onopen = () => {
         setWsConnected(true);

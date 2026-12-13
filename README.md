@@ -265,6 +265,8 @@ Each client connection initializes an isolated `DrowsinessDetector` instance tha
 ```text
 AwakeIQ/
 ├── backend/                          # FastAPI + MediaPipe EAR inference service
+│   ├── Dockerfile                    # Production container (installs deps & fetches model)
+│   ├── .dockerignore                 # Docker build context exclusions
 │   ├── main.py                       # HTTP (/, /health) & WebSocket (/ws) server
 │   ├── detection.py                  # EAR calculation & DrowsinessDetector state machine
 │   ├── requirements.txt              # Python dependencies
@@ -295,6 +297,7 @@ AwakeIQ/
 │   ├── tsconfig.json                 # TypeScript compiler configuration
 │   └── package.json                  # Frontend scripts & dependencies
 ├── .gitignore                        # Root git ignore rules
+├── render.yaml                       # Render Blueprint for Docker Web Service
 └── README.md                         # Project documentation
 ```
 
@@ -390,6 +393,27 @@ Copy `frontend/.env.example` to `frontend/.env.local` if connecting to a custom 
 ```env
 NEXT_PUBLIC_WS_URL=ws://localhost:8000/ws
 ```
+
+---
+
+## Live Deployment (Render + Vercel)
+
+AwakeIQ splits cleanly into a **Dockerized FastAPI WebSocket backend** (on Render) and a **Next.js frontend** (on Vercel):
+
+### 1. Deploy Backend on Render
+1. Open [Render Dashboard](https://dashboard.render.com) → **New +** → **Blueprint** (or **Web Service**).
+2. Connect the GitHub repo `sathwikkumar1207/AwakeIQ--Driver-Drowsiness-Detection`.
+3. Render automatically reads `render.yaml` and builds `backend/Dockerfile` (which installs OpenCV/MediaPipe system libraries, downloads `face_landmarker.task`, and exposes `/health` and `/ws`).
+4. Once live, note your backend URL (e.g., `https://awakeiq-backend.onrender.com`). Its WebSocket endpoint is `wss://awakeiq-backend.onrender.com/ws`.
+
+### 2. Deploy Frontend on Vercel
+1. Import `sathwikkumar1207/AwakeIQ--Driver-Drowsiness-Detection` in [Vercel](https://vercel.com/new) (or run `vercel --prod` from `frontend/`).
+2. Set **Root Directory** to `frontend`.
+3. Add the environment variable:
+   ```env
+   NEXT_PUBLIC_WS_URL=wss://<your-render-service>.onrender.com/ws
+   ```
+4. Deploy. *(Optional: update `CORS_ORIGINS` on Render to your `https://<your-app>.vercel.app` URL.)*
 
 ---
 
