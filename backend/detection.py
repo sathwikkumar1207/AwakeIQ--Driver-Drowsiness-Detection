@@ -1,5 +1,6 @@
 import math
 import os
+import threading
 import time
 from typing import Any
 
@@ -17,6 +18,36 @@ DEFAULT_EAR_THRESHOLD = 0.20
 DEFAULT_ALERT_DURATION = 1.5  # seconds
 
 MODEL_PATH = os.path.join(os.path.dirname(__file__), "face_landmarker.task")
+
+_LANDMARKER_LOCK = threading.Lock()
+_SHARED_LANDMARKERS: dict[str, mp.tasks.vision.FaceLandmarker] = {}
+
+
+def get_shared_landmarker(model_path: str = MODEL_PATH) -> mp.tasks.vision.FaceLandmarker:
+    """Return a cached CPU FaceLandmarker instance for the given model path."""
+    resolved = os.path.abspath(model_path)
+    with _LANDMARKER_LOCK:
+        landmarker = _SHARED_LANDMARKERS.get(resolved)
+        if landmarker is None:
+            if not os.path.exists(resolved):
+                raise FileNotFoundError(
+                    f"MediaPipe FaceLandmarker model not found at '{resolved}'. "
+                    "Download face_landmarker.task into the backend/ directory."
+                )
+            options = mp.tasks.vision.FaceLandmarkerOptions(
+                base_options=mp.tasks.BaseOptions(
+                    model_asset_path=resolved,
+                    delegate=mp.tasks.BaseOptions.Delegate.CPU,
+                ),
+                running_mode=mp.tasks.vision.RunningMode.IMAGE,
+                num_faces=1,
+                min_face_detection_confidence=0.5,
+                min_face_presence_confidence=0.5,
+                min_tracking_confidence=0.5,
+            )
+            landmarker = mp.tasks.vision.FaceLandmarker.create_from_options(options)
+            _SHARED_LANDMARKERS[resolved] = landmarker
+        return landmarker
 
 
 def compute_ear(landmarks: Any, eye_indices: list[int]) -> float:
@@ -47,21 +78,7 @@ class DrowsinessDetector:
         alert_duration: float = DEFAULT_ALERT_DURATION,
         model_path: str = MODEL_PATH,
     ) -> None:
-        if not os.path.exists(model_path):
-            raise FileNotFoundError(
-                f"MediaPipe FaceLandmarker model not found at '{model_path}'. "
-                "Download face_landmarker.task into the backend/ directory."
-            )
-
-        options = mp.tasks.vision.FaceLandmarkerOptions(
-            base_options=mp.tasks.BaseOptions(model_asset_path=model_path),
-            running_mode=mp.tasks.vision.RunningMode.IMAGE,
-            num_faces=1,
-            min_face_detection_confidence=0.5,
-            min_face_presence_confidence=0.5,
-            min_tracking_confidence=0.5,
-        )
-        self.landmarker = mp.tasks.vision.FaceLandmarker.create_from_options(options)
+        self.landmarker = get_shared_landmarker(model_path)
         self.ear_threshold = DEFAULT_EAR_THRESHOLD
         self.alert_duration = DEFAULT_ALERT_DURATION
         self.configure(ear_threshold=ear_threshold, alert_duration=alert_duration)
@@ -85,16 +102,15 @@ class DrowsinessDetector:
         self.cooldown_until = time.monotonic() + max(0.0, cooldown_seconds)
 
     def close(self) -> None:
-        """Release MediaPipe resources."""
-        if hasattr(self, "landmarker") and self.landmarker is not None:
-            self.landmarker.close()
-            self.landmarker = None
+        """Detach per-session references without closing the shared FaceLandmarker."""
+        self.landmarker = None
 
     def process_frame(self, frame: np.ndarray) -> dict[str, Any]:
         """Process a BGR frame and return detection state, EAR, and eye landmarks."""
         rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
-        result = self.landmarker.detect(mp_image)
+        with _LANDMARKER_LOCK:
+            result = self.landmarker.detect(mp_image)
 
         if not result.face_landmarks:
             self.eyes_closed_since = None

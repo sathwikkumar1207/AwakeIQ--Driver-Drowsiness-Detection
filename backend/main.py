@@ -1,5 +1,7 @@
+import asyncio
 import base64
 import binascii
+from contextlib import asynccontextmanager
 import json
 import os
 
@@ -8,9 +10,26 @@ import numpy as np
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
-from detection import DrowsinessDetector, MODEL_PATH
+from detection import DrowsinessDetector, MODEL_PATH, get_shared_landmarker
 
-app = FastAPI(title="AwakeIQ Backend", version="1.0.0")
+_detector_ready = False
+_detector_error: str | None = None
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    global _detector_ready, _detector_error
+    try:
+        await asyncio.to_thread(get_shared_landmarker, MODEL_PATH)
+        _detector_ready = True
+        _detector_error = None
+    except Exception as exc:
+        _detector_ready = False
+        _detector_error = str(exc)
+    yield
+
+
+app = FastAPI(title="AwakeIQ Backend", version="1.0.0", lifespan=lifespan)
 
 cors_origins_env = os.getenv("CORS_ORIGINS", "*")
 allow_origins = (
@@ -41,11 +60,15 @@ async def root():
 
 @app.get("/health")
 async def health():
-    return {
+    payload = {
         "status": "ok",
         "service": "awakeiq-backend",
         "model_loaded": os.path.exists(MODEL_PATH),
+        "detector_ready": _detector_ready,
     }
+    if _detector_error is not None:
+        payload["detector_error"] = _detector_error
+    return payload
 
 
 def _decode_frame(payload: str) -> np.ndarray | None:
@@ -64,9 +87,10 @@ def _decode_frame(payload: str) -> np.ndarray | None:
 @app.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket):
     await ws.accept()
-    detector = DrowsinessDetector()
+    detector: DrowsinessDetector | None = None
 
     try:
+        detector = await asyncio.to_thread(DrowsinessDetector)
         while True:
             data = await ws.receive_text()
             stripped = data.lstrip()
@@ -113,10 +137,11 @@ async def websocket_endpoint(ws: WebSocket):
                 )
                 continue
 
-            result = detector.process_frame(frame)
+            result = await asyncio.to_thread(detector.process_frame, frame)
             await ws.send_text(json.dumps(result))
 
     except WebSocketDisconnect:
         pass
     finally:
-        detector.close()
+        if detector is not None:
+            detector.close()
