@@ -25,9 +25,12 @@
   - [2. Backend Setup (FastAPI + MediaPipe)](#2-backend-setup-fastapi--mediapipe)
   - [3. Frontend Setup (Next.js)](#3-frontend-setup-nextjs)
 - [Environment Configuration](#environment-configuration)
+- [Live Deployment (Render + Vercel)](#live-deployment-render--vercel)
 - [Verification & Testing](#verification--testing)
 - [Privacy & Safety Notice](#privacy--safety-notice)
 - [Troubleshooting](#troubleshooting)
+- [Live Links](#live-links)
+- [License](#license)
 
 ---
 
@@ -297,6 +300,7 @@ AwakeIQ/
 │   ├── tsconfig.json                 # TypeScript compiler configuration
 │   └── package.json                  # Frontend scripts & dependencies
 ├── .gitignore                        # Root git ignore rules
+├── LICENSE                           # MIT License
 ├── render.yaml                       # Render Blueprint for Docker Web Service
 └── README.md                         # Project documentation
 ```
@@ -458,3 +462,19 @@ npm run build
 | **No sound plays during an alert** | Click anywhere inside `/monitor` or press **Test Audio** so the browser unlocks `AudioContext`, and verify your volume in `/settings` is above `0%`. |
 | **False alerts while wearing glasses or in dim light** | Switch Sensitivity to **Low** (`EAR 0.16`, `3.0s`) in `/settings` and ensure even front lighting on your face. |
 | **Camera unavailable error** | Grant webcam permissions in browser site settings and ensure no other application holds an exclusive lock on the camera. |
+
+---
+
+## Live Links
+
+- **Live Web App (Vercel):** [https://awakeiq.vercel.app](https://awakeiq.vercel.app)
+- **Live AI Backend Health (Render):** [https://awakeiq-backend.onrender.com/health](https://awakeiq-backend.onrender.com/health)
+- **WebSocket Inference Endpoint:** `wss://awakeiq-backend.onrender.com/ws`
+
+> **Note:** The Render free-tier backend may sleep after ~15 minutes of inactivity and take ~30–50 seconds to wake on the first connection; `/monitor` automatically reconnects once ready.
+
+---
+
+## License
+
+This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for full details.
